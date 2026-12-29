@@ -1,0 +1,16 @@
+.DS_Store
+.env
+.env.*
+*.key
+.claude/settings.local.json
+.claude/tasks/
+__pycache__/
+node_modules/
+/bin/
+/data/
+web/dist/
+.venv/
+.mypy_cache/
+.pytest_cache/
+*.egg-info/
+CLAUDE.local.md
