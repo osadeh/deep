@@ -93,9 +93,10 @@ version has to start the *new* one. The signature is checked at download; the di
 back needs neither internet nor today's key. The next key ships before it is used. Agents refuse anything older than the
 recorded previous version, so an old release with a known hole can't be forced on them.
 
-**Server.** The agent copies the database consistently and lets the new version migrate **the copy**. It starts the new
-server read-only, checks it, and only then opens it for changes. Rolling back means pointing to the original, which nobody
-touched, so it works on a full disk.
+**Server.** The new version first rehearses on a copy while the old one runs. Then the old server stops, so no change is lost,
+and the agent copies the database to a new volume, where the new version migrates **the copy**. The new server starts closed
+for changes, is checked, and only then opens. Rolling back means starting the old server on its original volume, which nobody
+touched.
 
 **Agent.** It can't replace itself:
 
@@ -116,11 +117,20 @@ touched, so it works on a full disk.
 - **Proxy.** The new one can't be fully tested while the old one holds its ports. So: check the configuration, swap, request
   every address that worked before, and return to the old one if any fails. The agent keeps the last good configuration, and
   the proxy's certificates live in a backed-up volume.
+- **Host network.** Agent and updater use the machine's network directly, because Docker can't hand a published port from one
+  container to another. It adds no real privilege: the Docker socket already amounts to root. A firewall on the machine does
+  apply to the recovery port, so the installer checks for one and offers to open it for the local network.
 - **Recovery page.** On its own port with its own certificate, never through the proxy. The agent serves it, or the updater
   while it is in charge. Fixed actions only: retry, roll back, restore, download logs with secrets removed. It shows nothing
   before a long recovery code is entered, and limits attempts. Setup gives the address and the code.
 - **Deep's own backup.** Database, encryption keys, certificate authority and agent keys are backed up on schedule. The
   installer can restore them onto a new machine.
+
+**What can stop an upgrade, safely.** With a clock that is badly wrong, or no internet, Docker can't download: the upgrade is
+refused before anything stops. On a full disk Docker itself needs some space to start a container, which the reserved file is
+meant to provide; how much is to be proven in milestone 1.
+
+**Requirements.** Docker 25 or newer. If Docker is missing, the installer offers to install it.
 
 **Limits.** The first install needs one command on the machine. So does a broken Docker, a failed disk or a machine that
 won't start. Deep warns early about what it can see, including a Docker version change; it doesn't update Docker or the

@@ -22,6 +22,7 @@ organisations. Read `docs/architecture.md` before planning or changing anything;
 - Few dependencies; each new one is named in the plan with a reason.
 
 ## Docker on this computer
+- Never install Docker or another container engine on this computer. A temporary Docker-in-Docker container for tests is fine.
 - Other projects' containers and volumes live here. Tests run in an isolated Docker-in-Docker started by a `make` target;
   never create, stop or remove anything on the computer's own Docker by hand.
 - Machines named in `CLAUDE.local.md` are live. Don't touch them unless the user asks.
