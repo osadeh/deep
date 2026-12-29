@@ -1,0 +1,4 @@
+# Only what the Dockerfile needs.
+*
+!deep/
+**/__pycache__

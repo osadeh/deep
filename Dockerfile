@@ -1,0 +1,7 @@
+FROM python:3.14-slim-trixie@sha256:6d1ef73b35eb9aa9e2e268517bc82e2e8ec7a74dbac397b46c70b020331084d0
+ARG DEEP_VERSION
+ENV DEEP_VERSION=${DEEP_VERSION} PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
+WORKDIR /app
+COPY deep/ deep/
+RUN test -n "$DEEP_VERSION" && python -m compileall -q deep
+ENTRYPOINT ["python", "-m", "deep"]
