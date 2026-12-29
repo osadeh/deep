@@ -56,7 +56,11 @@ moves it to the wanted one, so repeating it is safe. After a crash or reboot the
   takes a file lock there, which the kernel releases if it dies. Two can never act at once.
 - **One operation per tool.** Upgrading Deep waits for all tool operations to finish and holds back new ones.
 - **Containers** carry the operation's ID in their name and labels, so an interrupted create never blocks the retry.
-- **Reserved space.** A file set aside for the journal and rollback is released only when the disk is full.
+- **Space.** Deep acts before the disk is full, because afterwards it may be too late. It refuses an operation unless there is
+  room for it plus a margin, warns early, and limits its own logs, old images and backups. A 64 MB reserve for the journal and
+  rollback is released while a little space is still left, not at zero, and taken back when there is room again.
+- **No way back, no step.** If turning off a container's restart policy fails, it isn't stopped: on a full disk Docker can still
+  stop a container but not start one.
 - **Needs attention.** If rolling back fails too, Deep stops, deletes nothing, and shows what exists and what can be done.
 
 **Upgrading a tool**
@@ -127,13 +131,15 @@ touched.
   installer can restore them onto a new machine.
 
 **What can stop an upgrade, safely.** With a clock that is badly wrong, or no internet, Docker can't download: the upgrade is
-refused before anything stops. On a full disk Docker itself needs some space to start a container, which the reserved file is
-meant to provide; how much is to be proven in milestone 1.
+refused before anything stops. Without room on the disk it is
+refused too.
 
 **Requirements.** Docker 25 or newer. If Docker is missing, the installer offers to install it.
 
 **Limits.** The first install needs one command on the machine. So does a broken Docker, a failed disk or a machine that
-won't start. Deep warns early about what it can see, including a Docker version change; it doesn't update Docker or the
+won't start. And so does a disk that another program fills **completely**, if the machine then reboots or one of Deep's
+containers crashes: Docker itself doesn't start, or gives up restarting (measured on Docker 25, 28 and 29). A helper outside
+Docker could free the reserve at startup; it was left out, because it needs full rights on every machine. Deep warns early about what it can see, including a Docker version change; it doesn't update Docker or the
 operating system.
 
 ## Tools
