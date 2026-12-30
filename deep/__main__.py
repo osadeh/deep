@@ -26,7 +26,7 @@ def main(args: list[str]) -> int:
 
             return probe()
         case ["rehearse"]:
-            from deep.updater.rehearse import rehearse
+            from deep.rehearsal.main import rehearse
 
             return rehearse()
         case ["bootstrap", image]:

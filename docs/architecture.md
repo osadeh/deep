@@ -109,8 +109,10 @@ touched.
 2. The agent starts the updater from the image that is **running now**, already proven. Only when that is ready, and there
    still is room on the disk, it hands over the journal.
 3. The updater turns off the old agent's restart policy, stops it and starts the new one.
-4. The new agent must prove itself, including a **rehearsal of the next upgrade**: check a signature, dry-run an updater, write
-   the journal, use Docker. A version that can't upgrade is a broken version.
+4. The new agent must prove itself, including a **rehearsal of the next upgrade**: check a signature, write the journal, use
+   Docker. A container made from the new image also starts the new updater once, then plays through a whole replacement with
+   the new version's own code on a small pretend Docker: a good next version must be kept, a bad one rolled back, and one
+   that refuses itself must change nothing. A version that can't upgrade is a broken version.
 5. If it passes, it becomes permanent. Otherwise the old one returns. The updater survives reboots; the accepted agent
    removes it. Agent and updater watch each other during an upgrade, and start the other one if it isn't alive.
 

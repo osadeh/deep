@@ -129,7 +129,7 @@ def test_a_broken_version(to: str) -> None:
 
 
 def test_two_upgrades_in_a_row() -> None:
-    with Machine() as machine:
+    with Machine(thorough=True) as machine:
         install(machine)
         machine.run(5)
         names = []

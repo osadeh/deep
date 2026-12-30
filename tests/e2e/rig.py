@@ -34,7 +34,10 @@ IMAGE = "deep:e2e"
 UNIT_IMAGE = "deep-unit:e2e"
 # Versions of Deep for the tests, as deep:<name>. Each is a stage with that name in images/variants.Dockerfile, which
 # starts from IMAGE and can copy files from tests/e2e/images.
-VARIANTS = ("v1", "v2", "v3", "no-start", "crash", "hang", "cannot-upgrade", "dies-late", "broken-updater")
+VARIANTS = (
+    "v1", "v2", "v3", "no-start", "crash", "hang", "cannot-upgrade", "dies-late",
+    "broken-updater", "broken-restore", "broken-finish",
+)  # fmt: skip
 IMAGES = {IMAGE: "deep.tar", UNIT_IMAGE: "unit.tar"}  # deep.tar has the variants too
 IMAGES_VOLUME = "deep-rig-images"  # the tar files and mkfs, mounted read-only in every rig
 BUILD_VOLUME = "deep-rig-build"  # the build cache

@@ -14,6 +14,8 @@ ends at once with exit code 99, or waits until the file `hold` is deleted. So a 
     STEP:after    it has done everything, but that isn't journaled yet
     STATE         the operation has just got this state
     rehearsal:before, rehearsal:after   the new agent on trial, before it checks itself and with its proof written
+
+What the new agent's child rehearses, in a state folder of its own, reaches none of these.
 """
 
 import json
@@ -108,6 +110,10 @@ def watch_steps(run_step: RunStep) -> Any:
     def watched(
         context: Context, op: Operation, name: str, action: Callable[[], None], deadline: Deadline | None = None
     ) -> None:
+        if context.state != STATE:
+            run_step(context, op, name, action, deadline)
+            return
+
         def act() -> None:
             global present
             present = name
@@ -162,7 +168,7 @@ def watch_rehearsal() -> None:
     real = agent.prove
 
     def prove(context: Context, op: Operation) -> None:
-        on_trial = context.container == op.new.container
+        on_trial = context.state == STATE and context.container == op.new.container
         if on_trial:
             reached("rehearsal:before")
         real(context, op)
@@ -170,6 +176,13 @@ def watch_rehearsal() -> None:
             reached("rehearsal:after")
 
     agent.prove = prove
+
+
+def break_function(module: Any, name: str) -> None:
+    def fails(*_: object) -> None:
+        raise RuntimeError(f"{name} is broken in this version")
+
+    setattr(module, name, fails)
 
 
 def end_late() -> None:
@@ -204,6 +217,10 @@ def main(args: list[str]) -> int:
         updater.run_step = watch_steps(updater.run_step)
     else:
         sys.modules["deep.updater.main"] = None  # type: ignore[assignment]  # whoever imports it gets an ImportError
+    if VARIANT == "broken-restore":
+        break_function(updater, "restore")
+    if VARIANT == "broken-finish":
+        break_function(agent, "finish")
     if args == ["updater"]:
         end_late()
     if VARIANT == "cannot-upgrade" and ME.startswith("deep-child-"):

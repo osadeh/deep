@@ -30,3 +30,9 @@ ENV DEEP_VERSION=2.0.0 VARIANT=dies-late
 
 FROM base AS broken-updater
 ENV DEEP_VERSION=2.0.0 VARIANT=broken-updater
+
+FROM base AS broken-restore
+ENV DEEP_VERSION=2.0.0 VARIANT=broken-restore
+
+FROM base AS broken-finish
+ENV DEEP_VERSION=2.0.0 VARIANT=broken-finish

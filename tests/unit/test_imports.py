@@ -14,6 +14,7 @@ ALLOWED = {
     "core": ["deep.core"],
     "updater": ["deep.core", "deep.updater"],
     "agent": ["deep.core", "deep.agent"],
+    "rehearsal": ["deep.core", "deep.agent", "deep.updater", "deep.rehearsal"],  # and nobody may import it
     "server": ["deep.core", "deep.server"],
 }
 PACKAGES = sorted(p.parent.name for p in (ROOT / "deep").glob("*/__init__.py"))

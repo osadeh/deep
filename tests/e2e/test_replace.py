@@ -27,7 +27,10 @@ def test_from_version_to_version_with_a_broken_one_between(rig: Rig) -> None:
         ("hang", "rolled_back", "prove"),
         ("cannot-upgrade", "rolled_back", "prove"),
         ("dies-late", "rolled_back", "ended by itself"),
-        ("broken-updater", "rolled_back", "prove"),  # it could never be replaced by the next version
+        # These could never be replaced by the next version, or not come back from a broken one.
+        ("broken-updater", "rolled_back", "prove"),
+        ("broken-restore", "rolled_back", "prove"),
+        ("broken-finish", "rolled_back", "prove"),
     ],
 )
 def test_a_broken_version(rig: Rig, to: str, result: str, says: str) -> None:
@@ -42,6 +45,8 @@ def test_a_broken_version(rig: Rig, to: str, result: str, says: str) -> None:
         "dies-late": "dying late",
         "cannot-upgrade": "this version can't start a container",
         "broken-updater": "import of deep.updater.main halted",
+        "broken-restore": "restore is broken in this version",
+        "broken-finish": "finish is broken in this version",
     }
     if to in causes:
         assert causes[to] in rig.sh(f"cat {VOLUME}/logs/{deep.new}.log")

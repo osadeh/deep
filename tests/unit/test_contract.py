@@ -1,12 +1,17 @@
-"""The simulator gives the contract's answers, so that it isn't kinder than Docker."""
+"""The simulator gives the contract's answers, so that it isn't kinder than Docker. And so does the pretend Docker with
+which a new version rehearses, as far as it goes."""
 
 from collections.abc import Callable
+from pathlib import Path
+from types import SimpleNamespace
+from typing import cast
 
 import pytest
 
 from deep.core.docker import Docker
+from deep.rehearsal import pretend as rehearsal
 from tests import docker_contract
-from tests.docker_contract import ENGINES, IMAGE, QUESTIONS
+from tests.docker_contract import ENGINES, IMAGE, QUESTIONS, World
 from tests.unit.engine import Disk, Engine, Image, Programs, SimDocker, Timeline
 
 
@@ -49,3 +54,43 @@ class SimWorld:
 @pytest.mark.parametrize("question", QUESTIONS)
 def test_the_simulator_gives_the_contracts_answer(engine: str, question: str) -> None:
     docker_contract.check(SimWorld(engine), question)
+
+
+# The pretend Docker of the rehearsal. It has no disk, no crashes and no reboots.
+
+REHEARSED = [
+    "create_again",
+    "create_with_a_name_that_is_taken",
+    "create_from_a_missing_image",
+    "find_lists_what_does_not_run_too",
+    "start_and_stop_twice",
+    "what_does_not_exist",
+    "remove_only_what_is_stopped",
+]
+
+
+@pytest.fixture
+def pretend(tmp_path: Path) -> Docker:
+    return rehearsal.PretendDocker(tmp_path, "test", {IMAGE: rehearsal.Image.GOOD}, lambda name: None)
+
+
+@pytest.mark.parametrize("question", REHEARSED)
+def test_the_pretend_docker_gives_the_contracts_answer(pretend: Docker, question: str) -> None:
+    def foreign(name: str) -> None:
+        """Without a label, which Deep's client would add."""
+        with pretend._request("POST", f"/v1.44/containers/create?name={name}", docker_contract.body()):
+            pass
+        with pretend._request("POST", f"/v1.44/containers/{name}/start"):
+            pass
+
+    world = SimpleNamespace(engine="28", docker=pretend, foreign=foreign)
+    docker_contract.check(cast(World, world), question)
+
+
+def test_the_pretend_docker_does_not_guess(pretend: Docker) -> None:
+    """Whoever needs another kind of request has to teach it. An error of Docker would be tried again instead."""
+    docker_contract.make(cast(World, SimpleNamespace(docker=pretend)), "box")
+    with pytest.raises(NotImplementedError):
+        pretend.pull("deep:2")
+    with pytest.raises(NotImplementedError), pretend._request("POST", "/v1.44/containers/box/pause"):
+        pass

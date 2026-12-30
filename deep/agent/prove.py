@@ -13,8 +13,8 @@ def prove(context: Context, op: Operation) -> None:
     """Tries once, and writes the proof if everything passes. If the proof is already there, it does nothing.
 
     The old agent: the journal can be read and Docker answers. The new one also: current.json can be read, `lock` is
-    held by someone, a scratch journal can be written, read and deleted, and run_child() works, with this version's
-    updater in it: after `kept` there is no way back. It changes nothing in the operation's journal.
+    held by someone, a scratch journal can be written, read and deleted, and run_child() works, in which this version
+    rehearses its own replacement: after `kept` there is no way back. It changes nothing in the operation's journal.
     Locks: expects its own alive lock, and `lock` not to be held by the caller. Raises Final if a check says no, and
     DockerError, DockerUnreachable, OSError, Damaged or NewerFormat; the caller calls it again in every case, because
     only the updater decides that it failed.

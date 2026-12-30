@@ -44,8 +44,8 @@ from deep.core.journal import Journal
 from deep.core.lock import Lock, alive_lock
 from deep.core.space import Space, Watch
 from deep.core.steps import Context
+from deep.rehearsal.main import rehearse
 from deep.updater import main as updater
-from deep.updater.rehearse import rehearse
 from tests.unit.engine import Container, Disk, Engine, Image, Programs, SimDocker, Timeline
 
 INSTALL = "test-install"
@@ -136,10 +136,21 @@ _audit_added = False
 
 
 class Machine(Programs):
-    def __init__(self, engine: str = "28", seed: int = 0, faults: tuple[Fault, ...] = (), idle: bool = False) -> None:
-        """If it is idle, agents and updaters only hold their alive lock, for tests of a single part."""
+    def __init__(
+        self,
+        engine: str = "28",
+        seed: int = 0,
+        faults: tuple[Fault, ...] = (),
+        idle: bool = False,
+        thorough: bool = False,
+    ) -> None:
+        """If it is idle, agents and updaters only hold their alive lock, for tests of a single part.
+
+        Only if it is thorough, a new version also rehearses a whole replacement. That takes as long as the upgrade
+        itself, and test_rehearsal.py is about it.
+        """
         super().__init__(Timeline(seed))
-        self.idle = idle
+        self.idle, self.thorough = idle, thorough
         self.installs = {INSTALL}  # whose containers have Deep's programs
         self.version, self.faults = engine, faults
         self.clock = SimClock(self)
@@ -175,6 +186,8 @@ class Machine(Programs):
             patch("os.statvfs", self._statvfs),
             patch("os.fsync", lambda file: None),
         ]
+        if not self.thorough:
+            self._patches.append(patch("deep.rehearsal.main._replace", lambda kind: 0))
         for change in self._patches:
             change.start()
         if not _audit_added:

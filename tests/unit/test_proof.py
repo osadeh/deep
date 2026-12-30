@@ -18,7 +18,7 @@ from deep.core.proof import clear_proof, read_proof, write_proof
 from deep.core.space import NoRoom, Space
 from deep.core.spec import AGENT, UPDATER, container_name
 from deep.core.steps import Final
-from deep.updater.rehearse import rehearse
+from deep.rehearsal.main import rehearse
 from tests.unit.machine import IMAGES, Machine
 from tests.unit.replacing import V1, foreign, install, side
 
@@ -66,7 +66,7 @@ def test_a_proof_that_can_not_be_read_is_an_error(folder: Path) -> None:
 @pytest.fixture
 def machine() -> Iterator[Machine]:
     """The new agent is on trial. The test does its work, so its program does nothing."""
-    with Machine(idle=True) as machine:
+    with Machine(idle=True, thorough=True) as machine:
         install(machine)
         begin(machine, "v2")
         machine.run(5)

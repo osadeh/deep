@@ -24,10 +24,11 @@ def test_anything_else_is_refused(args: list[str], capsys: pytest.CaptureFixture
     assert "usage:" in capsys.readouterr().err
 
 
-def test_the_rehearsal_imports_the_updater(monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize("part", ["deep.agent.main", "deep.updater.main"])
+def test_the_rehearsal_imports_agent_and_updater(monkeypatch: pytest.MonkeyPatch, part: str) -> None:
     """The role `probe` doesn't, and so it took a version for good whose updater can't even start."""
-    monkeypatch.delitem(sys.modules, "deep.updater.rehearse", raising=False)
-    monkeypatch.setitem(sys.modules, "deep.updater.main", None)
+    monkeypatch.delitem(sys.modules, "deep.rehearsal.main", raising=False)
+    monkeypatch.setitem(sys.modules, part, None)
     with pytest.raises(ImportError):
         main(["rehearse"])
 
