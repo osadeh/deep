@@ -1,5 +1,7 @@
 [project]
 name = "deep"
+description = "Install, upgrade and roll back self-hosted web tools on your own servers, from one UI."
+readme = "README.md"
 version = "0.0.0"  # a build sets the real one in DEEP_VERSION
 requires-python = ">=3.12"
 dependencies = []
