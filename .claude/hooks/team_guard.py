@@ -16,7 +16,7 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-PRIVATE = [ROOT / "data", Path.home() / ".ssh", Path.home() / ".docker"]
+PRIVATE = [ROOT / "data", Path.home() / ".ssh", Path.home() / ".docker", Path.home() / ".deep-release"]
 RULES = [ROOT / ".claude" / d for d in ("agents", "hooks", "skills", "settings.json")] + [ROOT / ".git"]
 TEMP = [Path(p).resolve() for p in ("/tmp", tempfile.gettempdir())]
 

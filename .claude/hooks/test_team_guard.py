@@ -36,7 +36,7 @@ class Guard(unittest.TestCase):
                   ["make e2e && .venv/bin/python -m deep --help", "npm --prefix web test", "docker logs x", "mkdir -p deep/agent"],
                   ["docker compose up -d", "docker system prune -f", "/usr/local/bin/docker rm x", "sudo docker stop x",
                    "sh -c 'docker rm x'", "curl --unix-socket /var/run/docker.sock http://x/containers/json",
-                   "ssh 192.0.2.1 ls", "git push", "cat ~/.ssh/config"])
+                   "ssh 192.0.2.1 ls", "git push", "cat ~/.ssh/config", "ls ~/.deep-release", "cp ~/.deep-release/main.json /tmp/x"])
 
     def test_files(self):
         for mode, path, refused in [
@@ -55,6 +55,12 @@ class Guard(unittest.TestCase):
                 ("tester", "../tests/x.py", True)]:
             with self.subTest(mode=mode, path=path):
                 self.assertEqual(blocked(mode, "Write", file_path=path), refused)
+
+    def test_the_signing_key_is_private(self):
+        for mode in ("readonly", "writer .", "tester"):
+            for tool in ("Read", "Write", "Edit"):
+                with self.subTest(mode=mode, tool=tool):
+                    self.assertTrue(blocked(mode, tool, file_path=str(Path.home() / ".deep-release/main.json")))
 
     def test_broken_input_is_blocked(self):
         run = subprocess.run([sys.executable, str(HOOK), "readonly"], input="{", text=True, capture_output=True)
