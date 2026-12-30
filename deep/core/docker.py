@@ -75,6 +75,17 @@ class Docker:
         self._prefix = f"/v{major}.{minor}"
         return info
 
+    def answers(self, seconds: float = 5) -> bool:
+        """Whether Docker is there at all. An error is an answer too."""
+        try:
+            with self._request("GET", "/version", timeout=seconds) as response:
+                _parse(response.read())
+        except DockerUnreachable:
+            return False
+        except DockerError:
+            return True
+        return True
+
     def inspect(self, name: str) -> Json | None:
         return self._find_one(f"/containers/{quote(name, safe='')}/json")
 
@@ -91,8 +102,8 @@ class Docker:
         Nothing else is compared, because a newer Deep may write the same container slightly differently.
 
         Later steps change the restart policy and start or stop the container, so those are no reason to refuse. The
-        policy is set back to the one asked for. Running or stopped is left as it is: a created container may have been
-        started by a reboot. Who needs one or the other calls start() or stop().
+        policy is set back to the one asked for. Running or stopped is left as it is; who needs one or the other calls
+        start() or stop(). A container that was only created isn't started by a reboot, whatever its policy.
         """
         if not self._install_id:
             raise DockerError(403, f"container {name} would belong to no installation")
@@ -122,9 +133,9 @@ class Docker:
         if container := self._own_or_gone(name):
             self._send("DELETE", self._path(f"/containers/{container}", v=0, force=0), gone_ok=True)
 
-    def logs(self, name: str, tail: int) -> str:
+    def logs(self, name: str, tail: int, timeout: float | None = None) -> str:
         path = self._path(f"/containers/{quote(name, safe='')}/logs", stdout=1, stderr=1, tail=tail)
-        with self._request("GET", path) as response:
+        with self._request("GET", path, timeout=timeout) as response:
             data = response.read()
             if response.headers.get_content_type() == "application/vnd.docker.multiplexed-stream":
                 data = b"".join(_frames(data))

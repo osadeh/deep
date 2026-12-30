@@ -32,7 +32,10 @@ CACHE = "deep.rig=cache"  # kept until make e2e-clean
 
 IMAGE = "deep:e2e"
 UNIT_IMAGE = "deep-unit:e2e"
-IMAGES = {IMAGE: "deep.tar", UNIT_IMAGE: "unit.tar"}
+# Versions of Deep for the tests, as deep:<name>. Each is a stage with that name in images/variants.Dockerfile, which
+# starts from IMAGE and can copy files from tests/e2e/images.
+VARIANTS = ("v1", "v2", "v3", "no-start", "crash", "hang", "cannot-upgrade", "dies-late", "broken-updater")
+IMAGES = {IMAGE: "deep.tar", UNIT_IMAGE: "unit.tar"}  # deep.tar has the variants too
 IMAGES_VOLUME = "deep-rig-images"  # the tar files and mkfs, mounted read-only in every rig
 BUILD_VOLUME = "deep-rig-build"  # the build cache
 
@@ -120,13 +123,15 @@ def wait_for[T](what: str, condition: Callable[[], T], seconds: float = 30) -> T
 class Rig:
     def __init__(self, name: str) -> None:
         self.name = name
+        self._images: list[str] = []  # after start()
 
     def start(self) -> None:
-        """Creates the machine, with Deep's image already loaded."""
+        """Creates the machine, with Deep's image and its variants already loaded."""
         make_volume(self.name, RUN)
         self._create(ENGINE, self.name, "--network=none", "--memory=1g", "--memory-swap=1g", "--env=DISK=4G")
         self._wait_ready()
         self.load(IMAGE)
+        self._images = self.images()
 
     def start_builder(self) -> None:
         """Instead of start: a machine with a network, more memory and a build cache that stays."""
@@ -148,11 +153,23 @@ class Rig:
     def load(self, image: str) -> None:
         self.docker("load", "-q", "-i", f"/images/{IMAGES[image]}")
 
+    def images(self) -> list[str]:
+        """Name and ID of each."""
+        found = self.docker("image", "ls", "--no-trunc", "--format={{.Repository}}:{{.Tag}} {{.ID}}")
+        return sorted(found.splitlines())
+
     def state(self) -> dict[str, dict[str, Any]]:
         """Everything Docker says about each container, by name."""
-        ids = self.docker("ps", "-aq", "--no-trunc").split()
-        found = json.loads(self.docker("inspect", *ids)) if ids else []
-        return {c["Name"].removeprefix("/"): c for c in found}
+        for _ in range(20):
+            ids = self.docker("ps", "-aq", "--no-trunc").split()
+            try:
+                found = json.loads(self.docker("inspect", "--type=container", *ids)) if ids else []
+            except RigError as e:
+                if "no such container" in str(e).lower():
+                    continue  # it was removed after it was listed, so look again
+                raise
+            return {c["Name"].removeprefix("/"): c for c in found}
+        raise RigError("containers disappear all the time")
 
     def crash(self, container: str) -> None:
         """Kills its main process from outside, which Docker sees as a crash. Docker's own kill counts as a stop."""
@@ -178,16 +195,25 @@ class Rig:
         self._wait_ready()
 
     def fill_disk(self, leave: int = 0) -> None:
-        """Fills the disk with Docker's data, up to this many bytes. Deleting BALLAST or reset() empties it again."""
-        size = self.free_disk() - leave
-        self.sh(f"""
-            [ {size} -le 0 ] || fallocate -l {size} {BALLAST} || true
-            [ {leave} -gt 0 ] || dd if=/dev/zero of={BALLAST}.rest bs=4k 2>/dev/null || true
-        """)
-        if (free := self.free_disk()) > leave + 16384:
-            raise RigError(f"the disk isn't full: {free} bytes are free, not {leave}")
+        """Fills the disk with Docker's data, up to this many bytes. Deleting BALLAST or reset() empties it again.
+
+        Tries a few times, because something may be freed late.
+        """
+        for _ in range(5):
+            size = self.free_disk() - leave
+            self.sh(f"""
+                end=$(stat -c %s {BALLAST} 2>/dev/null || echo 0)
+                [ {size} -le 0 ] || fallocate -o $end -l {size} {BALLAST} || true
+                [ {leave} -gt 0 ] || cat /dev/zero 2>/dev/null >> {BALLAST}.rest || true
+                sync
+            """)
+            if (free := self.free_disk()) <= leave + 16384:
+                return
+            time.sleep(0.5)
+        raise RigError(f"the disk isn't full: {free} bytes are free, not {leave}")
 
     def free_disk(self) -> int:
+        """In bytes. The disk keeps nothing for root, so it is the same for everyone."""
         blocks, size = self.sh(f"stat -f -c '%a %S' {DATA}").split()
         return int(blocks) * int(size)
 
@@ -200,10 +226,11 @@ class Rig:
             self.restart_docker()
             if self.sh(f"rm /etc/docker/daemon.json; {EMPTY}{left}"):
                 raise RigError("Docker doesn't list all its containers")
-        tags = self.docker("image", "ls", "--format={{.Repository}}:{{.Tag}}").split()
-        if tags != [IMAGE]:
+        if self.images() != self._images:
             self.docker("image", "prune", "--all", "--force")
             self.load(IMAGE)
+            if (images := self.images()) != self._images:
+                raise RigError(f"these images are left: {images}")
 
     def remove(self) -> None:
         """Finds both by label too: something else may have this name."""
@@ -253,13 +280,19 @@ def build_images() -> None:
         unit = context("requirements/dev.txt", "pyproject.toml", "deep", "tests")
         file = "--file=tests/e2e/images/unit.Dockerfile"
         builder.docker("build", "-q", f"--tag={UNIT_IMAGE}", file, "-", stdin=unit, timeout=600)
+        variants = {f"deep:{name}": name for name in VARIANTS}
+        for image, stage in variants.items():
+            options = ["--file=tests/e2e/images/variants.Dockerfile", f"--target={stage}", "-"]
+            files = context("tests/e2e/images")
+            builder.docker("build", "-q", f"--tag={image}", *options, stdin=files, timeout=600)
         # Docker 29's image has no mkfs.ext4.
         builder.sh("""
             mkdir -p /images/mkfs
             cp $(which mkfs.ext4) $(ldd $(which mkfs.ext4) | awk '$1 !~ /musl/ && $3 {print $3}') /images/mkfs/
         """)
         for image, tar in IMAGES.items():
-            builder.docker("save", f"--output=/images/{tar}", image)
+            also = variants if image == IMAGE else ()
+            builder.docker("save", f"--output=/images/{tar}", image, *also)
         builder.docker("image", "prune", "--force")
     finally:
         builder.remove()

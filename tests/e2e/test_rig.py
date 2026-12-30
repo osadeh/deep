@@ -9,7 +9,19 @@ from pathlib import Path
 
 import pytest
 
-from tests.e2e.rig import BALLAST, IMAGE, ROOT, UNIT_IMAGE, Rig, RigError, context, endpoint, lock, wait_for
+from tests.e2e.rig import (
+    BALLAST,
+    IMAGE,
+    ROOT,
+    UNIT_IMAGE,
+    VARIANTS,
+    Rig,
+    RigError,
+    context,
+    endpoint,
+    lock,
+    wait_for,
+)
 
 SOCKET = "--volume=/var/run/docker.sock:/var/run/docker.sock"
 SLEEP = ("--entrypoint=sleep", IMAGE, "infinity")
@@ -70,6 +82,54 @@ def test_full_disk_and_reset(rig: Rig) -> None:
     rig.reset()
     rig.sh(f"[ ! -e {BALLAST} ]")
     assert rig.docker("volume", "ls", "-q") == ""
+
+
+SPACE = """
+from pathlib import Path
+from deep.core.space import Space
+space = Space(Path("/var/lib/deep"))
+print(space.free(), space.available())
+"""
+
+
+def test_free_disk_is_what_deep_sees(rig: Rig) -> None:
+    """In a container that runs already, and without docker exec: on Docker 29 both need space themselves."""
+    rig.docker("run", "--detach", "--name=box", "--volume=deep-agent:/var/lib/deep", *SLEEP)
+    inside = f"nsenter -t {rig.state()['box']['State']['Pid']} -m sh -c 'cd /app && exec python -'"
+    for leave in (None, 100 << 20, 0):
+        if leave is not None:
+            rig.fill_disk(leave)
+        seen = [int(n) for n in rig.sh(inside, stdin=SPACE).split()]
+        assert seen == pytest.approx([rig.free_disk()] * 2, abs=1 << 20)
+
+
+def test_a_container_that_disappears_meanwhile(rig: Rig, monkeypatch: pytest.MonkeyPatch) -> None:
+    """After it was listed, and before Docker is asked about it."""
+    for name in ("stays", "goes"):
+        rig.docker("create", f"--name={name}", *SLEEP)
+    removed: list[str] = []
+    docker = rig.docker
+
+    def and_then_one_goes(*args: str) -> str:
+        said = docker(*args)
+        if args[0] == "ps" and not removed:
+            removed.append(docker("rm", "goes"))
+        return said
+
+    monkeypatch.setattr(rig, "docker", and_then_one_goes)
+    assert set(rig.state()) == {"stays"}
+    assert removed
+
+
+def test_reset_brings_all_images_back(rig: Rig) -> None:
+    """Also if a name was moved: then the names alone look right."""
+    before = rig.images()
+    assert [line.split()[0] for line in before] == sorted([IMAGE, *(f"deep:{v}" for v in VARIANTS)])
+    for image in before:
+        rig.docker("import", "-", image.split()[0], stdin=bytes(1024))
+    rig.docker("import", "-", "other:1", stdin=bytes(1024))
+    rig.reset()
+    assert rig.images() == before
 
 
 def test_a_disk_that_did_not_fill_is_an_error(rig: Rig) -> None:

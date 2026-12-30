@@ -61,7 +61,8 @@ moves it to the wanted one, so repeating it is safe. After a crash or reboot the
   rollback is released while a little space is still left, not at zero, and taken back when there is room again.
 - **No way back, no step.** If turning off a container's restart policy fails, it isn't stopped: on a full disk Docker can still
   stop a container but not start one.
-- **Needs attention.** If rolling back fails too, Deep stops, deletes nothing, and shows what exists and what can be done.
+- **Needs attention.** If rolling back fails too, Deep deletes nothing, shows what exists and what can be done, and tries again
+  every five minutes.
 
 **Upgrading a tool**
 
@@ -105,13 +106,18 @@ touched.
 **Agent.** It can't replace itself:
 
 1. The new image is tried first without side effects: does it start, read the state, reach Docker? Nothing has stopped yet.
-2. The agent starts the updater from the image that is **running now**, already proven, and hands it the journal.
+2. The agent starts the updater from the image that is **running now**, already proven. Only when that is ready, and there
+   still is room on the disk, it hands over the journal.
 3. The updater turns off the old agent's restart policy, stops it and starts the new one.
 4. The new agent must prove itself, including a **rehearsal of the next upgrade**: check a signature, dry-run an updater, write
    the journal, use Docker. A version that can't upgrade is a broken version.
-5. If it passes, it becomes permanent. Otherwise the old one returns. The updater survives reboots and never exits by itself;
-   the accepted agent removes it. An agent that starts during an open upgrade makes sure the updater runs, and stands back.
+5. If it passes, it becomes permanent. Otherwise the old one returns. The updater survives reboots; the accepted agent
+   removes it. Agent and updater watch each other during an upgrade, and start the other one if it isn't alive.
 
+- **Alive** is a file lock that each holds for its whole life, not what Docker says: after a reboot with a nearly full disk
+  Docker can hide containers or call them running.
+- **A pause isn't a failure.** While Docker is silent or the disk is full, nothing counts against a version. After two minutes
+  of silence agent and updater exit, so that their restart gets Docker's new socket; not on trial, nor without room.
 - **Fair checks.** A server that was unreachable before the upgrade doesn't count against the new agent. Timeouts don't use the
   wall clock, and the agent knows the server by its key, not by certificate dates, so a wrong clock can't fail a good version.
 - **Frozen protocol.** "Hello, status, upgrade yourself" never changes, so a machine switched off for a year can still catch
@@ -137,10 +143,11 @@ refused too.
 **Requirements.** Docker 25 or newer. If Docker is missing, the installer offers to install it.
 
 **Limits.** The first install needs one command on the machine. So does a broken Docker, a failed disk or a machine that
-won't start. And so does a disk that another program fills **completely**, if the machine then reboots or one of Deep's
-containers crashes: Docker itself doesn't start, or gives up restarting (measured on Docker 25, 28 and 29). A helper outside
-Docker could free the reserve at startup; it was left out, because it needs full rights on every machine. Deep warns early about what it can see, including a Docker version change; it doesn't update Docker or the
-operating system.
+won't start. And so does a disk that another program fills **completely**, or nearly on Docker 29, if the machine then
+reboots or one of Deep's containers crashes: Docker itself doesn't start, or gives up restarting (measured on Docker 25, 28
+and 29). A helper outside Docker could free the reserve at startup; it was left out, because it needs full rights on every
+machine. Deep warns early about what it can see, including a Docker version change; it doesn't update Docker or the operating
+system.
 
 ## Tools
 

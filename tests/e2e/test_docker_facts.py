@@ -246,9 +246,12 @@ def test_e8_known_limit_nothing_runs_after_a_reboot_on_a_full_disk(rig: Rig, lea
     assert not processes()
     assert not up or running(rig) == set()
     rig.sh(f"rm -f {BALLAST} {BALLAST}.rest")
-    if up:
+    wait_for("Docker", answers, 90)
+    try:
+        wait_for("the container", lambda: answers() and running(rig) == {"stays"}, 10)
+    except RigError:  # it may also have started just before there was room
         rig.sh("kill $(cat /run/docker.pid)")
-    wait_for("the container", lambda: answers() and running(rig) == {"stays"})
+        wait_for("the container", lambda: answers() and running(rig) == {"stays"}, 90)
 
 
 def test_e8_known_limit_a_crash_on_a_full_disk_is_final(rig: Rig) -> None:
@@ -295,3 +298,24 @@ def test_e10_a_missing_host_folder_is_an_error_with_mounts(rig: Rig) -> None:
 def test_e10_why_not_binds(rig: Rig) -> None:
     rig.docker("run", "--rm", "--volume=/made-up:/data", "--entrypoint=true", IMAGE)
     assert json.loads(rig.sh("[ -d /made-up ] && echo true; rmdir /made-up"))
+
+
+STOPPING = """
+kill $(cat /run/docker.pid)
+for _ in $(seq 40); do
+    docker version >/dev/null 2>&1 && answer=answers || answer=silent
+    echo "$answer, obeys $(kill -0 OBEYS 2>/dev/null && echo runs || echo ended), deaf $(kill -0 DEAF && echo runs)"
+    sleep 0.1
+done
+"""
+
+
+def test_docker_is_silent_before_it_stops_containers(rig: Rig) -> None:
+    """So the updater can't take an agent that ends with the machine for one that failed."""
+    start(rig, "obeys", *python("import signal, sys; signal.signal(15, lambda *_: sys.exit()); signal.pause()"))
+    start(rig, "deaf")  # Docker waits 10 seconds for this one
+    pids = {name: str(c["State"]["Pid"]) for name, c in rig.state().items()}
+    said = rig.sh(STOPPING.replace("OBEYS", pids["obeys"]).replace("DEAF", pids["deaf"])).splitlines()
+    assert "silent, obeys ended, deaf runs" in said, said
+    assert not [line for line in said if line.startswith("answers, obeys ended")], said
+    wait_for("Docker to be back", lambda: rig.sh("docker version >/dev/null 2>&1 && echo yes || true"), 60)

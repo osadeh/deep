@@ -49,7 +49,7 @@ def machine(worker_id: str) -> Iterator[Rig]:
 
 @pytest.fixture
 def rig(machine: Rig) -> Rig:
-    """A machine with an empty Docker, except for Deep's image."""
+    """A machine with an empty Docker, except for Deep's image and its variants."""
     try:
         machine.reset()
     except RigError as e:  # the test before broke it for good

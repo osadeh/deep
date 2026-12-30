@@ -252,6 +252,19 @@ def test_silence_is_not_the_same_as_nobody_there(server: DockerServer, tmp_path:
     assert not isinstance(e.value, DockerTimeout)
 
 
+@pytest.mark.parametrize(
+    ("answer", "answers"),
+    [({}, True), ({"status": 500}, True), ({"cut": True}, False), ({"delay": 0.3}, False)],
+)
+def test_whether_docker_answers_at_all(server: DockerServer, docker: Docker, answer: Any, answers: bool) -> None:
+    server.on("GET", "/version", body={"message": "anything"}, **answer)
+    assert docker.answers(seconds=0.1) == answers
+
+
+def test_nobody_answers(tmp_path: Path) -> None:
+    assert not Docker(str(tmp_path / "none.sock"), "ours").answers()
+
+
 def test_stop_waits_longer_than_the_container_may_take(server: DockerServer) -> None:
     server.container("box", OURS)
     server.on("POST", "/containers/id1/stop", 204, delay=0.8)

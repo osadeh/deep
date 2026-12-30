@@ -1,13 +1,14 @@
 # Everything here works in .venv or in an isolated Docker-in-Docker; nothing is installed on the computer.
 PYTHON ?= python3
 E2E_WORKERS ?= 4
+UNIT_WORKERS ?= 6
 
 PY := .venv/bin/python
 # What to run can be narrowed: make e2e T="tests/e2e/test_rig.py -k reboot"
 UNIT := $(or $(T),tests/unit)
 E2E := $(or $(T),tests/e2e)
 
-.PHONY: venv lock test lint e2e e2e-engines e2e-list e2e-clean
+.PHONY: venv lock test test-sim lint e2e e2e-engines e2e-list e2e-clean
 
 venv: .venv/.done
 
@@ -21,7 +22,11 @@ lock: venv
 		requirements/dev.in -o requirements/dev.txt
 
 test: venv
-	$(PY) -m pytest $(UNIT)
+	$(PY) -m pytest -n $(UNIT_WORKERS) --dist=worksteal $(UNIT)
+
+# Every fault at every point of an upgrade, and all pairs: about 40 minutes, with 5 processes at low priority.
+test-sim: venv
+	DEEP_SIM=all nice $(PY) -m pytest tests/unit/test_replace_sim.py
 
 lint: venv
 	.venv/bin/ruff check deep tests

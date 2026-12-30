@@ -152,6 +152,23 @@ docker.remove("box")
 """
 
 
+SPEC = """
+import json, time
+from deep.core.docker import SOCKET, Docker
+from deep.core.spec import AGENT, PROBE, container_name, to_docker
+docker, seen = Docker(SOCKET, "test"), {}
+for role, spec in (("agent", AGENT), ("probe", PROBE)):
+    name = container_name(role, "0001-a1b2c3d4")
+    body = to_docker(spec, name, "deep:e2e", "1.0.0", "no")
+    seen[role] = docker.create(name, body) == docker.create(name, body)
+docker.start(name)
+while (state := docker.inspect(name)["State"])["Status"] != "exited":
+    time.sleep(0.1)
+seen["exit"] = [state["ExitCode"], docker.logs(name, 10)]
+print(json.dumps(seen))
+"""
+
+
 def ask(rig: Rig, script: str, *args: str) -> Any:
     return json.loads(rig.docker("run", "--rm", "-i", SOCKET, "--entrypoint=python", IMAGE, "-", *args, stdin=script))
 
@@ -182,6 +199,11 @@ def test_the_whole_life_of_a_container(rig: Rig) -> None:
     }
     assert rig.state() == {"foreign": foreign}
     assert rig.sh("cat /var/lib/docker/volumes/*/_data/written"), "removing a container must leave its volume"
+
+
+def test_a_container_from_a_spec_works_and_can_be_created_again(rig: Rig) -> None:
+    """The engine may write the body back differently, and the few rights have to be enough for the probe."""
+    assert ask(rig, SPEC) == {"agent": True, "probe": True, "exit": [0, ""]}
 
 
 def start_registry(rig: Rig) -> None:
