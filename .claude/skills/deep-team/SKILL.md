@@ -61,5 +61,7 @@ sections to read, and what to return. One at a time, in order; never two writers
 
 When the review is ready and the suite passes, commit to `dev` following CLAUDE.md: one done change, its tests included.
 Then show the user the commit, the test results, the verdict and what is left open.
+If the change alters what Deep can do, update README.md (above all its status) in the same commit, and give the user a new text
+for GitHub's description when the present one no longer fits; only the user can set it.
 Say how the user can try it out. **Gate**: the user reviews, tests and asks for changes; amend unpushed commits for those. Push
 only after the user is satisfied, and scan the new commits for personal details first.
