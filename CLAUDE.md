@@ -28,7 +28,9 @@ organisations. Read `docs/architecture.md` before planning or changing anything;
 - Machines named in `CLAUDE.local.md` are live. Don't touch them unless the user asks.
 
 ## Git
-- Commit to the local `dev` branch. Do not push unless asked. Each commit is one complete, working change.
+- Commit to the local `dev` branch. Each commit is one complete, working change.
+- Push a feature only when it is done and the user has reviewed it, tested it and had their changes made. Before the push, scan
+  all new commits for personal details.
 - The repository is public. Never commit secrets, keys, or personal details: real names, email or network addresses, the
   user's other projects. That goes for docs, examples, tests and commit messages. Private notes go in `CLAUDE.local.md`.
 
